@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace Point\Tests\Unit\Middleware;
 
+use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\TestCase;
 use Point\Factory\AppFactory;
 use Point\Middleware\OutputBufferingMiddleware;
@@ -35,7 +36,7 @@ final class OutputBufferingMiddlewareTest extends TestCase
             public function handle(ServerRequestInterface $request) : ResponseInterface
             {
                 echo 'Output content';
-                $factory = new \Nyholm\Psr7\Factory\Psr17Factory();
+                $factory = new Psr17Factory();
 
                 return $factory->createResponse(200);
             }
@@ -44,6 +45,37 @@ final class OutputBufferingMiddlewareTest extends TestCase
         $response = $middleware->process($request, $handler);
         self::assertEquals(200, $response->getStatusCode());
         self::assertStringContainsString('Output content', (string)$response->getBody());
+    }
+
+    public function testAppendsOutputRegardlessOfBodyPosition() : void
+    {
+        $app = AppFactory::create();
+        $middleware = $app->getContainer()->get(OutputBufferingMiddleware::class);
+        $request = $this->createRequest('GET', '/');
+
+        foreach ([false, true] as $rewind) {
+            $handler = new class ($rewind) implements RequestHandlerInterface {
+                public function __construct(private bool $rewind)
+                {
+                }
+
+                public function handle(ServerRequestInterface $request) : ResponseInterface
+                {
+                    $response = (new Psr17Factory())->createResponse();
+                    $body = $response->getBody();
+                    $body->write('abc');
+                    if ($this->rewind) {
+                        $body->rewind();
+                    }
+
+                    echo 'Z';
+
+                    return $response;
+                }
+            };
+
+            self::assertSame('abcZ', (string)$middleware->process($request, $handler)->getBody());
+        }
     }
 
     public function testCleansOutputOnException() : void
@@ -73,7 +105,7 @@ final class OutputBufferingMiddlewareTest extends TestCase
 
     private function createRequest(string $method, string $uri) : ServerRequestInterface
     {
-        $factory = new \Nyholm\Psr7\Factory\Psr17Factory();
+        $factory = new Psr17Factory();
 
         return $factory->createServerRequest($method, $uri);
     }

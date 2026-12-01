@@ -81,7 +81,12 @@ final class OutputBufferingMiddleware implements MiddlewareInterface
                 $body->write($output . $response->getBody());
                 $response = $response->withBody($body);
             } elseif ($this->style === self::APPEND && $response->getBody()->isWritable()) {
-                $response->getBody()->write($output);
+                $body = $response->getBody();
+                if ($body->isSeekable()) {
+                    $body->seek(0, SEEK_END);
+                }
+
+                $body->write($output);
             }
         }
 
