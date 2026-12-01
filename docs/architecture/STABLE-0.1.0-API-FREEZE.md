@@ -65,3 +65,17 @@ The maintainer explicitly approved all remaining dispositions in [the API dispos
 **Approval statement:** The maintainer approved the full v0.1.0 API Freeze, including worksheet items 1, 2, 3, 4, 5, and 7, while preserving the previously approved item 6. This is approval of the API contract only, not production deployment or publication.
 
 No Stable tag, merge, GitHub Release, or Packagist publication is authorized by this API record.
+
+## v0.1.1 security exception — R2
+
+**Status:** APPROVED FOR v0.1.1
+
+The maintainer approved this behavioral exception. The approval is limited to the API contract for v0.1.1.
+
+`Point\Routing\PipelineRunner::handle()` retains its signature. Each runner keeps
+its position when invoked and supplies a separate continuation for the next
+position. Repeated calls restart at the same entry, including calls to a runner
+returned by `withPipeline()`. This keeps all downstream middleware in effect
+after an exception, including authorization middleware. Middleware that retries may invoke downstream side effects
+again. Cursor consumption is no longer guaranteed. Consumers should model distinct steps
+explicitly and use a single continuation call per attempted execution.

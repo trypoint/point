@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace Point\Tests\Integration;
 
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Point\Container\Definition\HttpDefinitions;
@@ -19,6 +20,7 @@ use Point\Factory\AppFactory;
 use Point\Interfaces\RouterInterface;
 use Point\Interfaces\UrlGeneratorInterface;
 use Point\Middleware\BasePathMiddleware;
+use Point\Middleware\EndpointMiddleware;
 use Point\Middleware\ErrorExceptionMiddleware;
 use Point\Middleware\ExceptionLoggingMiddleware;
 use Point\Middleware\HtmlExceptionMiddleware;
@@ -201,6 +203,36 @@ final class DefaultBootstrapTest extends TestCase
         self::assertSame(201, $app->handle($request)->getStatusCode());
     }
 
+    #[DataProvider('terminalMiddlewareModes')]
+    public function testRejectsMiddlewareAfterTerminalEndpoint(string $mode) : void
+    {
+        $app = AppFactory::create();
+        $app->withDefaults($mode === 'defaults');
+        $app->addRoutingMiddleware();
+        $app->add(static fn() => createResponse(204));
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('EndpointMiddleware must be the final entry in the middleware pipeline.');
+
+        $request = $this->createRequest('GET', '/');
+        if ($mode === 'router') {
+            $app->getContainer()->get(RouterInterface::class)->handle($request);
+
+            return;
+        }
+
+        $app->handle($request);
+    }
+
+    public static function terminalMiddlewareModes() : array
+    {
+        return [
+            'default App pipeline' => ['defaults'],
+            'manual App pipeline' => ['manual'],
+            'direct Router pipeline' => ['router'],
+        ];
+    }
+
     public function testExplicitAliasToApplicationRouterKeepsPointRouting() : void
     {
         $app = AppFactory::create([
@@ -348,7 +380,7 @@ final class DefaultBootstrapTest extends TestCase
             if ($entry === RoutingMiddleware::class || $entry instanceof RoutingMiddleware) {
                 $routingCount++;
             }
-            if ($entry === \Point\Middleware\EndpointMiddleware::class || $entry instanceof \Point\Middleware\EndpointMiddleware) {
+            if ($entry === EndpointMiddleware::class || $entry instanceof EndpointMiddleware) {
                 $endpointCount++;
             }
         }
@@ -458,5 +490,111 @@ final class DefaultBootstrapTest extends TestCase
 
         self::assertEquals(200, $response->getStatusCode());
         self::assertEquals('Hello', (string)$response->getBody());
+    }
+
+    public function testManualRegisteredRoutingMiddlewareIsPreserved() : void
+    {
+        $app = AppFactory::create()->withDefaults(false);
+        $ran = false;
+        $app->add(static function ($request, $handler) use (&$ran) {
+            $ran = true;
+
+            return $handler->handle($request);
+        });
+        $app->add(RoutingMiddleware::class);
+        $app->add(EndpointMiddleware::class);
+        $app->get('/', static fn($request, $response) => $response->withStatus(201));
+
+        $response = $app->handle($this->createRequest('GET', '/'));
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertTrue($ran);
+    }
+
+    public static function registeredRoutingModes() : iterable
+    {
+        yield 'manual pipeline' => [false];
+        yield 'automatic defaults' => [true];
+    }
+
+    public static function duplicateRoutingEntries() : iterable
+    {
+        foreach (self::registeredRoutingModes() as $mode => [$defaults]) {
+            yield "$mode with duplicate routing" => [$defaults, RoutingMiddleware::class];
+            yield "$mode with duplicate endpoint" => [$defaults, EndpointMiddleware::class];
+        }
+    }
+
+    #[DataProvider('duplicateRoutingEntries')]
+    public function testRejectsDuplicateRoutingEntries(bool $defaults, string $middleware) : void
+    {
+        $app = AppFactory::create()->withDefaults($defaults);
+        $app->add($middleware)->addRoutingMiddleware();
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('can only be registered once.');
+        $app->handle($this->createRequest());
+    }
+
+    #[DataProvider('registeredRoutingModes')]
+    public function testAuthorizationRunsBetweenRoutingAndEndpoint(bool $defaults) : void
+    {
+        $app = AppFactory::create()->withDefaults($defaults);
+        $app->add(RoutingMiddleware::class);
+        $app->add(static fn() => createResponse(403));
+        $app->add(EndpointMiddleware::class);
+        $app->get('/admin', static fn($request, $response) => $response);
+
+        self::assertSame(403, $app->handle($this->createRequest('GET', '/admin'))->getStatusCode());
+    }
+
+    public function testCustomHandlerOwnsRoutingWithDefaultsOnOrOff() : void
+    {
+        $accepted = createResponse(202);
+        $handler = $this->createMock(RequestHandlerInterface::class);
+        $handler->expects(self::exactly(2))->method('handle')->willReturn($accepted);
+        $app = AppFactory::create([RequestHandlerInterface::class => $handler]);
+        $app->add(EndpointMiddleware::class);
+
+        self::assertSame($accepted, $app->handle($this->createRequest()));
+        self::assertSame($accepted, $app->withDefaults(false)->handle($this->createRequest()));
+    }
+
+    public function testExplicitErrorMiddlewareKeepsItsFifoPosition() : void
+    {
+        $app = AppFactory::create();
+        $app->add(static function () {
+            throw new RuntimeException('Before the explicit error middleware');
+        });
+        $app->addErrorMiddleware(logErrors: false);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Before the explicit error middleware');
+        $app->handle($this->createRequest());
+    }
+
+    #[DataProvider('registeredRoutingModes')]
+    public function testRejectsIncompleteManualRoutingConfiguration(bool $defaults) : void
+    {
+        $app = AppFactory::create()->withDefaults($defaults);
+        $app->add(RoutingMiddleware::class);
+        $app->get('/', static fn($request, $response) => $response);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Manual routing requires both RoutingMiddleware and EndpointMiddleware.');
+        $app->handle($this->createRequest('GET', '/'));
+    }
+
+    #[DataProvider('registeredRoutingModes')]
+    public function testRejectsReversedManualRoutingConfiguration(bool $defaults) : void
+    {
+        $app = AppFactory::create()->withDefaults($defaults);
+        $app->add(EndpointMiddleware::class);
+        $app->add(RoutingMiddleware::class);
+        $app->get('/', static fn($request, $response) => $response);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('RoutingMiddleware must precede EndpointMiddleware.');
+        $app->handle($this->createRequest('GET', '/'));
     }
 }

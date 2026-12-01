@@ -87,12 +87,16 @@ $app->addErrorMiddleware(
 );
 ```
 
+`addErrorMiddleware()` appends its entries at the call site in FIFO order: PHP error conversion, HTML renderer, JSON renderer, then optional exception logging. The logger runs closest to the downstream handler and logs an exception before a renderer converts it to a response. With automatic defaults enabled, this explicit stack replaces the automatic error stack. Register it before middleware whose exceptions it should handle. If Point detects one of its built-in body parsers before the first built-in HTTP error renderer in the same pipeline, it throws `LogicException`.
+
 ### Routing
 
 | Middleware | Purpose |
 |------------|---------|
 | `RoutingMiddleware` | Resolves route, adds `RouteMatch` to request |
 | `EndpointMiddleware` | Executes matched route handler |
+
+Register global middleware before `addRoutingMiddleware()` when using that helper. Point throws `LogicException` if its effective pipeline contains entries after `EndpointMiddleware`. To authorize a matched route, attach middleware to that route or its group, or register the routing and endpoint middleware individually with authorization between them. An explicit Point routing pipeline must contain exactly one routing middleware before exactly one terminal endpoint.
 
 ```php
 // AppFactory::create() installs routing automatically.

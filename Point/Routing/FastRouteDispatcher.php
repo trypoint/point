@@ -40,7 +40,15 @@ final class FastRouteDispatcher implements DispatcherInterface
             return [self::NOT_FOUND];
         }
 
-        return $this->getDispatcher()->dispatch($httpMethod, rawurldecode($uri));
+        $decoded = rawurldecode($uri);
+
+        // Reject control characters in the decoded path, including encoded
+        // NUL, LF and DEL, to avoid path confusion and authorization bypass.
+        if (preg_match('/[\\x00-\\x1F\\x7F]/', $decoded) === 1) {
+            return [self::NOT_FOUND];
+        }
+
+        return $this->getDispatcher()->dispatch($httpMethod, $decoded);
     }
 
     private function getDispatcher() : GroupCountBased

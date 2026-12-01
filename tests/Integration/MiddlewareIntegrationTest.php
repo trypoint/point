@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace Point\Tests\Integration;
 
+use LogicException;
 use PHPUnit\Framework\TestCase;
 use Point\Factory\AppFactory;
 use Psr\Http\Message\ServerRequestInterface;
@@ -172,5 +173,44 @@ final class MiddlewareIntegrationTest extends TestCase
         }
 
         return $request;
+    }
+
+    public function testDefaultErrorMiddlewareCatchesInnerMiddlewareException() : void
+    {
+        $app = AppFactory::create();
+        $app->add(static function ($request, $handler) {
+            throw new RuntimeException('Middleware exception');
+        });
+        $app->get('/', static fn($request, $response) => $response);
+
+        $request = $this->createRequest('GET', '/', ['Accept' => 'application/json']);
+        $response = $app->handle($request);
+
+        self::assertSame(500, $response->getStatusCode());
+        $body = json_decode((string)$response->getBody(), true);
+        self::assertArrayHasKey('message', $body);
+        self::assertSame('Application Error', $body['message'] ?? '');
+    }
+
+    public function testRejectsBodyParserBeforeExplicitErrorRenderer() : void
+    {
+        $app = AppFactory::create()->withDefaults(false);
+        $app->add(\Point\Middleware\JsonBodyParserMiddleware::class);
+        $app->add(\Point\Middleware\HtmlExceptionMiddleware::class);
+        $app->add(static fn() => (new \Nyholm\Psr7\Factory\Psr17Factory())->createResponse(204));
+
+        $request = $this->createRequest('GET', '/');
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Body parsers must be registered after error-handling middleware.');
+        $app->handle($request);
+    }
+
+    public function testCustomApplicationIsNotForcedToInstallErrorMiddleware() : void
+    {
+        $app = AppFactory::create()->withDefaults(false);
+        $app->add(static fn() => (new \Nyholm\Psr7\Factory\Psr17Factory())->createResponse(204));
+
+        $response = $app->handle($this->createRequest('GET', '/'));
+        self::assertSame(204, $response->getStatusCode());
     }
 }
