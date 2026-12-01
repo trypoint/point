@@ -111,7 +111,9 @@ $app->addRoutingMiddleware();
 | `HeadMethodMiddleware` | Removes body for HEAD requests |
 | `MethodOverrideMiddleware` | Allows `_method` / `X-Http-Method-Override` |
 | `ContentLengthMiddleware` | Adds Content-Length for known body sizes, except on HTTP 204 |
-| `OutputBufferingMiddleware` | Captures output buffering |
+| `OutputBufferingMiddleware` | Captures PHP output and can append it to the response body |
+
+In `APPEND` mode, captured output is written at the end of a writable, seekable body. Writable, non-seekable bodies receive output at their current position. If the response sets `Content-Length`, calculate it after buffering has updated the body.
 | `ResponseFactoryMiddleware` | Short-circuits the pipeline with an empty response |
 | `BasePathMiddleware` | Detects the front controller directory when no base path is configured |
 

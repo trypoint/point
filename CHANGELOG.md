@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject body parsers registered before error-handling middleware.
 - Keep the middleware continuation position stable across repeated handler calls.
 - Reject incomplete or contradictory manual routing configurations explicitly.
+- Append captured output at the end of seekable response streams regardless of their cursor position.
 
 ## [0.1.0]
 
