@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace Point;
 
 use HttpSoft\Message\StreamFactory;
+use LogicException;
 use Point\Interfaces\EmitterInterface;
 use Point\Interfaces\RouteInterface;
 use Point\Interfaces\RouterInterface;
@@ -19,12 +20,16 @@ use Point\Middleware\BasePathMiddleware;
 use Point\Middleware\EndpointMiddleware;
 use Point\Middleware\ErrorExceptionMiddleware;
 use Point\Middleware\ExceptionLoggingMiddleware;
+use Point\Middleware\FormBodyParserMiddleware;
 use Point\Middleware\HeadMethodMiddleware;
 use Point\Middleware\HtmlExceptionMiddleware;
+use Point\Middleware\JsonBodyParserMiddleware;
 use Point\Middleware\JsonExceptionMiddleware;
+use Point\Middleware\PlainTextExceptionMiddleware;
 use Point\Middleware\RoutingMiddleware;
+use Point\Middleware\XmlBodyParserMiddleware;
+use Point\Middleware\XmlExceptionMiddleware;
 use Point\Routing\PipelineRunner;
-use Point\Routing\Route;
 use Point\Routing\RouteCollectionTrait;
 use Point\Routing\RouteGroup;
 use Point\Routing\Router;
@@ -94,13 +99,6 @@ class App implements RequestHandlerInterface
      * @var bool
      */
     private bool $errorMiddlewareRegistered = false;
-
-    /**
-     * Whether routing middleware was explicitly registered by the user.
-     *
-     * @var bool
-     */
-    private bool $routingMiddlewareRegistered = false;
 
     /**
      * The constructor.
@@ -191,8 +189,6 @@ class App implements RequestHandlerInterface
      */
     public function addRoutingMiddleware() : self
     {
-        $this->routingMiddlewareRegistered = true;
-
         return $this
             ->add(RoutingMiddleware::class)
             ->add(EndpointMiddleware::class);
@@ -259,6 +255,12 @@ class App implements RequestHandlerInterface
             return $pipelineRunner->withPipeline($pipeline)->handle($request);
         }
 
+        if ($this->requestHandler instanceof Router) {
+            $pipeline = $this->requestHandler->getMiddleware();
+            $this->validateRoutingConfiguration($pipeline);
+            $this->validateExceptionHandlingOrder($pipeline);
+        }
+
         if (strtoupper($request->getMethod()) === 'HEAD') {
             $streamFactory = $this->container->has(StreamFactoryInterface::class)
                 ? $this->container->get(StreamFactoryInterface::class)
@@ -285,6 +287,8 @@ class App implements RequestHandlerInterface
             || ($this->container->has(Router::class) && $this->requestHandler === $this->container->get(Router::class))
         );
 
+        $useRegisteredRouting = $usePointRouting && $this->validateRoutingConfiguration($existing);
+
         // HeadMethodMiddleware must be outermost to strip body from both
         // successful responses and error responses
         $effective[] = HeadMethodMiddleware::class;
@@ -308,23 +312,57 @@ class App implements RequestHandlerInterface
         }
 
         foreach ($existing as $middleware) {
-            if ($this->isRoutingOrEndpoint($middleware)) {
-                if ($usePointRouting && $this->routingMiddlewareRegistered) {
-                    $effective[] = $middleware;
-                }
-            } else {
+            if ($usePointRouting || ! $this->isRoutingOrEndpoint($middleware)) {
                 $effective[] = $middleware;
             }
         }
 
         if (!$usePointRouting) {
             $effective[] = fn(ServerRequestInterface $request) : ResponseInterface => $this->requestHandler->handle($request);
-        } elseif (!$this->routingMiddlewareRegistered) {
+        } elseif (! $useRegisteredRouting) {
             $effective[] = RoutingMiddleware::class;
             $effective[] = EndpointMiddleware::class;
         }
 
+        $this->validateExceptionHandlingOrder($effective);
+
         return $effective;
+    }
+
+    /**
+     * @param array<MiddlewareInterface|callable|string> $pipeline
+     */
+    private function validateRoutingConfiguration(array $pipeline) : bool
+    {
+        $routingPosition = null;
+        $endpointPosition = null;
+
+        foreach ($pipeline as $position => $entry) {
+            if ($entry === RoutingMiddleware::class || $entry instanceof RoutingMiddleware) {
+                if ($routingPosition !== null) {
+                    throw new LogicException('RoutingMiddleware can only be registered once.');
+                }
+                $routingPosition = $position;
+            }
+            if ($entry === EndpointMiddleware::class || $entry instanceof EndpointMiddleware) {
+                if ($endpointPosition !== null) {
+                    throw new LogicException('EndpointMiddleware can only be registered once.');
+                }
+                $endpointPosition = $position;
+            }
+        }
+
+        if ($routingPosition === null && $endpointPosition === null) {
+            return false;
+        }
+        if ($routingPosition === null || $endpointPosition === null) {
+            throw new LogicException('Manual routing requires both RoutingMiddleware and EndpointMiddleware.');
+        }
+        if ($routingPosition >= $endpointPosition) {
+            throw new LogicException('RoutingMiddleware must precede EndpointMiddleware.');
+        }
+
+        return true;
     }
 
     private function isRoutingOrEndpoint(mixed $middleware) : bool
@@ -333,6 +371,48 @@ class App implements RequestHandlerInterface
             || $middleware === EndpointMiddleware::class
             || $middleware instanceof RoutingMiddleware
             || $middleware instanceof EndpointMiddleware;
+    }
+
+    private function isExceptionHandlingMiddleware(mixed $middleware) : bool
+    {
+        $class = is_object($middleware) ? $middleware::class : (is_string($middleware) ? $middleware : null);
+
+        return in_array($class, [
+            HtmlExceptionMiddleware::class,
+            JsonExceptionMiddleware::class,
+            PlainTextExceptionMiddleware::class,
+            XmlExceptionMiddleware::class,
+        ], true);
+    }
+
+    private function isBodyParser(mixed $middleware) : bool
+    {
+        $class = is_object($middleware) ? $middleware::class : (is_string($middleware) ? $middleware : null);
+
+        return in_array($class, [
+            FormBodyParserMiddleware::class,
+            JsonBodyParserMiddleware::class,
+            XmlBodyParserMiddleware::class,
+        ], true);
+    }
+
+    /**
+     * @param array<MiddlewareInterface|callable|string> $pipeline
+     */
+    private function validateExceptionHandlingOrder(array $pipeline) : void
+    {
+        $seenBodyParser = false;
+        foreach ($pipeline as $entry) {
+            if ($this->isExceptionHandlingMiddleware($entry)) {
+                if ($seenBodyParser) {
+                    throw new LogicException('Body parsers must be registered after error-handling middleware.');
+                }
+
+                return;
+            }
+
+            $seenBodyParser = $seenBodyParser || $this->isBodyParser($entry);
+        }
     }
 
     /**

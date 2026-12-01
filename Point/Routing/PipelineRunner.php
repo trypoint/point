@@ -10,7 +10,9 @@ declare(strict_types=1);
 
 namespace Point\Routing;
 
+use LogicException;
 use Point\Interfaces\ContainerResolverInterface;
+use Point\Middleware\EndpointMiddleware;
 
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -47,13 +49,12 @@ final class PipelineRunner implements RequestHandlerInterface
             throw new RuntimeException('The middleware pipeline is empty or exhausted.');
         }
 
-        $entry = $this->pipeline[$this->pipelineIndex];
-        $this->pipelineIndex++;
-
-        $entry = $this->resolver->resolve($entry);
+        $entry = $this->resolver->resolve($this->pipeline[$this->pipelineIndex]);
+        $next = clone $this;
+        $next->pipelineIndex++;
 
         if ($entry instanceof MiddlewareInterface) {
-            return $entry->process($request, $this);
+            return $entry->process($request, $next);
         }
 
         if ($entry instanceof RequestHandlerInterface) {
@@ -61,7 +62,7 @@ final class PipelineRunner implements RequestHandlerInterface
         }
 
         if (is_callable($entry)) {
-            return $entry($request, $this);
+            return $entry($request, $next);
         }
 
         throw new RuntimeException(
@@ -82,6 +83,15 @@ final class PipelineRunner implements RequestHandlerInterface
         $clone = clone $this;
         $clone->pipeline = array_values($pipeline);
         $clone->pipelineIndex = 0;
+
+        $lastIndex = count($clone->pipeline) - 1;
+        foreach ($clone->pipeline as $index => $entry) {
+            if ($index !== $lastIndex
+                && ($entry === EndpointMiddleware::class || $entry instanceof EndpointMiddleware)
+            ) {
+                throw new LogicException('EndpointMiddleware must be the final entry in the middleware pipeline.');
+            }
+        }
 
         return $clone;
     }

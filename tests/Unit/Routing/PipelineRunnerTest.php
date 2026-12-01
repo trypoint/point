@@ -215,7 +215,7 @@ final class PipelineRunnerTest extends TestCase
         $runner->handle($this->createRequest());
     }
 
-    public function testMiddlewareInvokingNextHandlerMoreThanOnceConsumesMultipleEntries() : void
+    public function testMiddlewareInvokingNextHandlerMoreThanOnceReusesTheSameContinuation() : void
     {
         $runner = $this->newRunner();
         $ran = [];
@@ -233,11 +233,11 @@ final class PipelineRunnerTest extends TestCase
         };
 
         $pipeline = [
-            static function ($req, $handler) use (&$ran, $entry2, $entry3) : ResponseInterface {
+            static function ($req, $handler) use (&$ran) : ResponseInterface {
                 $ran[] = 'mw-first-call';
-                $handler->handle($req); // advances index to entry2
+                $handler->handle($req);
                 $ran[] = 'mw-second-call';
-                $handler->handle($req); // advances index to entry3
+                $handler->handle($req);
 
                 return (new Psr17Factory())->createResponse(200);
             },
@@ -248,6 +248,6 @@ final class PipelineRunnerTest extends TestCase
         $response = $runner->withPipeline($pipeline)->handle($this->createRequest());
 
         self::assertEquals(200, $response->getStatusCode());
-        self::assertEquals(['mw-first-call', 'entry2', 'mw-second-call', 'entry3'], $ran);
+        self::assertEquals(['mw-first-call', 'entry2', 'mw-second-call', 'entry2'], $ran);
     }
 }
