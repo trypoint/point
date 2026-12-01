@@ -5,12 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.1] - Unreleased
+## [0.1.1] - 2026-12-01
 
 ### Fixed
 
 - Reject effective middleware pipelines with entries after Point's terminal endpoint.
 - Reject body parsers registered before error-handling middleware.
+- Reject decoded control characters in incoming request paths.
 - Keep the middleware continuation position stable across repeated handler calls.
 - Reject incomplete or contradictory manual routing configurations explicitly.
 - Append captured output at the end of seekable response streams regardless of their cursor position.
