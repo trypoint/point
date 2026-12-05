@@ -13,6 +13,7 @@ namespace Point\Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use Point\App;
 use Point\Factory\AppFactory;
+use Point\Interfaces\UrlGeneratorInterface;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -35,6 +36,29 @@ final class ApplicationTest extends TestCase
     {
         $app = $this->createApp();
         self::assertInstanceOf(App::class, $app);
+    }
+
+    public function testBasePathWithTrailingSlashMatchesTheSubdirectoryRoute() : void
+    {
+        $app = AppFactory::create();
+        $app->setBasePath('/app/');
+        $app->get('/hello', static fn($request, $response) => $response)->setName('hello');
+        $urls = $app->getContainer()->get(UrlGeneratorInterface::class);
+
+        self::assertSame(200, $app->handle($this->createRequest('GET', '/app/hello'))->getStatusCode());
+        self::assertSame(404, $app->handle($this->createRequest('GET', '/application/hello'))->getStatusCode());
+        self::assertSame('/app/hello', $urls->urlFor('hello'));
+    }
+
+    public function testRootBasePathGeneratesASingleLeadingSlash() : void
+    {
+        $app = AppFactory::create();
+        $app->setBasePath('/');
+        $app->get('/hello', static fn($request, $response) => $response)->setName('hello');
+        $urls = $app->getContainer()->get(UrlGeneratorInterface::class);
+
+        self::assertSame(200, $app->handle($this->createRequest('GET', '/hello'))->getStatusCode());
+        self::assertSame('/hello', $urls->urlFor('hello'));
     }
 
     public function testErrorMiddlewareHandlesExceptions() : void

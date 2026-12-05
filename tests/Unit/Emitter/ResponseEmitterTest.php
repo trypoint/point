@@ -123,6 +123,25 @@ final class ResponseEmitterTest extends TestCase
         (new ResponseEmitter())->emit($response);
     }
 
+    public function testExplicitZeroLengthSuppressesBody(): void
+    {
+        $response = $this->factory->createResponse(200)
+            ->withHeader('Content-Length', '0')
+            ->withBody($this->factory->createStream('hello'));
+        $this->expectOutputString('');
+
+        (new ResponseEmitter())->emit($response);
+    }
+
+    public function testMissingLengthStillEmitsBody(): void
+    {
+        $response = $this->factory->createResponse(200)
+            ->withBody($this->factory->createStream('hello'));
+        $this->expectOutputString('hello');
+
+        (new ResponseEmitter())->emit($response);
+    }
+
     public function testNormalResponseStillEmitsBody(): void
     {
         $response = $this->factory->createResponse(200)
