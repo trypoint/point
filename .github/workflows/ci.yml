@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    name: PHP ${{ matrix.php-version }}
+    name: PHP ${{ matrix.php-version == '8.4.27' && '8.4' || matrix.php-version }}
     runs-on: ubuntu-latest
     container: ${{ matrix.php-version == '8.4.27' && 'php:8.4.27-cli-bookworm@sha256:b3e907a1108629c562c4bb313ce3449e34d49991f6bb2487913f6146f47200fe' || '' }}
     strategy:
