@@ -6,13 +6,16 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: PHP ${{ matrix.php-version }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php-version: ['8.4', '8.5']
+        php-version: ['8.4.27', '8.5']
       fail-fast: false
     steps:
       - name: Checkout code
@@ -25,6 +28,10 @@ jobs:
           extensions: mbstring, json, xml, simplexml, dom, ctype, iconv
           coverage: none
           tools: composer:v2
+
+      - name: Verify minimum PHP runtime
+        if: matrix.php-version == '8.4.27'
+        run: php -r "if (PHP_VERSION !== '8.4.27') { fwrite(STDERR, 'Expected PHP 8.4.27, got ' . PHP_VERSION . PHP_EOL); exit(1); }"
 
       - name: Validate composer.json
         run: composer validate --strict
@@ -54,10 +61,13 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.4.27'
           extensions: mbstring, json
           coverage: none
           tools: composer:v2
+
+      - name: Verify minimum PHP runtime
+        run: php -r "if (PHP_VERSION !== '8.4.27') { fwrite(STDERR, 'Expected PHP 8.4.27, got ' . PHP_VERSION . PHP_EOL); exit(1); }"
 
       - name: Create temporary directory
         run: mkdir -p /tmp/test-install

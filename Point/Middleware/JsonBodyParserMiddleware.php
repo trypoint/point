@@ -24,11 +24,15 @@ use function sprintf;
 
 final class JsonBodyParserMiddleware implements MiddlewareInterface
 {
-    private int $flags;
+    use BoundedBodyReaderTrait;
 
-    public function __construct(int $jsonFlags = 0)
-    {
-        $this->flags = $jsonFlags;
+    public function __construct(
+        private readonly int $jsonFlags = 0,
+        private readonly ?int $maxBodyBytes = null,
+    ) {
+        if ($maxBodyBytes !== null) {
+            $this->validateBodyLimit($maxBodyBytes);
+        }
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler) : ResponseInterface
@@ -41,10 +45,12 @@ final class JsonBodyParserMiddleware implements MiddlewareInterface
         }
 
         if ($this->isJsonMediaType($contentType)) {
-            $body = (string)$request->getBody();
+            $body = $this->maxBodyBytes === null
+                ? (string)$request->getBody()
+                : $this->readBoundedBody($request, $this->maxBodyBytes);
 
             try {
-                $parsed = json_decode($body, true, 512, $this->flags | JSON_THROW_ON_ERROR);
+                $parsed = json_decode($body, true, 512, $this->jsonFlags | JSON_THROW_ON_ERROR);
             } catch (JsonException $jsonException) {
                 throw new HttpBadRequestException(
                     $request,

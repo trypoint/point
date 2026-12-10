@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Point\Middleware;
 
+use Point\Exception\HttpBadRequestException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -13,6 +14,15 @@ use function in_array;
 
 final class FormBodyParserMiddleware implements MiddlewareInterface
 {
+    use BoundedBodyReaderTrait;
+
+    public function __construct(private readonly ?int $maxBodyBytes = null)
+    {
+        if ($maxBodyBytes !== null) {
+            $this->validateBodyLimit($maxBodyBytes);
+        }
+    }
+
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler) : ResponseInterface
     {
         $method = $request->getMethod();
@@ -23,8 +33,22 @@ final class FormBodyParserMiddleware implements MiddlewareInterface
         }
 
         if ($this->isFormUrlEncodedMediaType($contentType)) {
-            $body = (string)$request->getBody();
-            parse_str($body, $parsed);
+            $body = $this->maxBodyBytes === null
+                ? (string)$request->getBody()
+                : $this->readBoundedBody($request, $this->maxBodyBytes);
+            if (preg_match('/%(?![0-9a-f]{2})/i', $body) === 1) {
+                throw new HttpBadRequestException($request, 'Invalid URL-encoded body.');
+            }
+
+            // PHP reports max_input_vars overflow as a warning and otherwise returns a truncated form.
+            set_error_handler(static function () use ($request) : never {
+                throw new HttpBadRequestException($request, 'Invalid URL-encoded body.');
+            }, E_WARNING);
+            try {
+                parse_str($body, $parsed);
+            } finally {
+                restore_error_handler();
+            }
             $request = $request->withParsedBody($parsed);
         }
 
