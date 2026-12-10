@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2]
+
+### Added
+
+- Add an optional `maxBodyBytes` limit to the JSON and URL-encoded form parsers. Set it to `1_048_576` to enforce a 1 MiB limit. Oversized bodies return HTTP 413 through the error middleware.
+
+### Fixed
+
+- Normalize configured route base paths by removing trailing slashes.
+- Suppress response body emission when `Content-Length` explicitly specifies zero.
+- Return HTTP 400 for malformed percent escapes and URL-encoded form parsing warnings, including when PHP would otherwise truncate a form that exceeds `max_input_vars`.
+
+### Development
+
+- Run tests and the no-dev installation check on PHP 8.4.27 exactly, retain PHP 8.5 coverage, and target PHP 8.4.27 in PHPStan.
+- Enforce LF line endings for PHP files and add regression coverage for routing, response emission, parser limits and request isolation.
+- Add weekly Dependabot updates for Composer and GitHub Actions, run Composer Audit and Semgrep, and publish Semgrep results to GitHub Code Scanning. Restrict CI workflow token permissions.
+
 ## [0.1.1] - 2026-12-01
 
 ### Fixed
