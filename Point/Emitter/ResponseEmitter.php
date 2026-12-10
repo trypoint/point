@@ -20,6 +20,7 @@ use function headers_sent;
 use function in_array;
 
 use function min;
+use function preg_match;
 use function sprintf;
 
 use function strlen;
@@ -97,12 +98,17 @@ final class ResponseEmitter implements EmitterInterface
      */
     private function emitBody(ResponseInterface $response) : void
     {
+        $contentLength = $response->getHeaderLine('Content-Length');
+        if (preg_match('/\A[ \t]*0+[ \t]*\z/', $contentLength) === 1) {
+            return;
+        }
+
         $body = $response->getBody();
         if ($body->isSeekable()) {
             $body->rewind();
         }
 
-        $amountToRead = (int)$response->getHeaderLine('Content-Length');
+        $amountToRead = (int)$contentLength;
         if (! $amountToRead) {
             $amountToRead = $body->getSize();
         }

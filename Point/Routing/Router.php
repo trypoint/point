@@ -16,6 +16,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
+use function rtrim;
+
 final class Router implements RouterInterface, RequestHandlerInterface
 {
     use MiddlewareCollectionTrait;
@@ -73,6 +75,6 @@ final class Router implements RouterInterface, RequestHandlerInterface
 
     public function setBasePath(string $basePath) : void
     {
-        $this->basePath = $basePath;
+        $this->basePath = rtrim($basePath, '/');
     }
 }
