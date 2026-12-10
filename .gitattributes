@@ -1,3 +1,5 @@
+*.php text eol=lf
+
 # Git attributes for Composer distribution
 
 # Exclude development-only files from distribution package

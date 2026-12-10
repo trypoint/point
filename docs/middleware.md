@@ -4,6 +4,8 @@
 
 Middleware in Point follows **PSR-15** (`MiddlewareInterface`) and executes in **FIFO order** (first added = outermost, wraps the next middleware).
 
+JSON and URL-encoded form parsers accept an optional byte limit via the named argument maxBodyBytes. For example, pass `maxBodyBytes: 1_048_576` to opt in to a 1 MiB limit. Oversized bodies produce HTTP 413. Invalid JSON, malformed percent escapes and form parsing warnings produce HTTP 400 when the parsers run inside the error middleware. Configure a corresponding request-body limit at the server or proxy to reject oversized bodies before PHP receives them.
+
 ## Creating Middleware
 
 ```php
