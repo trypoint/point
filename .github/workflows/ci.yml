@@ -13,15 +13,28 @@ jobs:
   test:
     name: PHP ${{ matrix.php-version }}
     runs-on: ubuntu-latest
+    container: ${{ matrix.php-version == '8.4.27' && 'php:8.4.27-cli-bookworm@sha256:b3e907a1108629c562c4bb313ce3449e34d49991f6bb2487913f6146f47200fe' || '' }}
     strategy:
       matrix:
         php-version: ['8.4.27', '8.5']
       fail-fast: false
     steps:
+      - name: Install tools for pinned PHP
+        if: matrix.php-version == '8.4.27'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git unzip curl ca-certificates
+          curl -fsSLo /tmp/composer-setup.php https://getcomposer.org/installer
+          checksum="$(curl -fsSL https://composer.github.io/installer.sig)"
+          echo "$checksum  /tmp/composer-setup.php" | sha384sum -c
+          php /tmp/composer-setup.php --2 --install-dir=/usr/local/bin --filename=composer
+          echo 'COMPOSER_ALLOW_SUPERUSER=1' >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Setup PHP
+        if: matrix.php-version != '8.4.27'
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
@@ -54,17 +67,20 @@ jobs:
   test-no-dev:
     name: No-dev installation test
     runs-on: ubuntu-latest
+    container: php:8.4.27-cli-bookworm@sha256:b3e907a1108629c562c4bb313ce3449e34d49991f6bb2487913f6146f47200fe
     steps:
+      - name: Install tools for pinned PHP
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git unzip curl ca-certificates
+          curl -fsSLo /tmp/composer-setup.php https://getcomposer.org/installer
+          checksum="$(curl -fsSL https://composer.github.io/installer.sig)"
+          echo "$checksum  /tmp/composer-setup.php" | sha384sum -c
+          php /tmp/composer-setup.php --2 --install-dir=/usr/local/bin --filename=composer
+          echo 'COMPOSER_ALLOW_SUPERUSER=1' >> "$GITHUB_ENV"
+
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4.27'
-          extensions: mbstring, json
-          coverage: none
-          tools: composer:v2
 
       - name: Verify minimum PHP runtime
         run: php -r "if (PHP_VERSION !== '8.4.27') { fwrite(STDERR, 'Expected PHP 8.4.27, got ' . PHP_VERSION . PHP_EOL); exit(1); }"
