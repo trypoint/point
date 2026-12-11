@@ -23,8 +23,8 @@ $container = $app->getContainer();
 $container->set(\Psr\Http\Message\ResponseFactoryInterface::class, $psr17);
 $container->set(\Psr\Http\Message\ServerRequestFactoryInterface::class, $psr17);
 
-// Add error handling middleware (development mode)
-$app->addErrorMiddleware(true, true, true);
+// Log errors and keep technical details out of HTTP responses.
+$app->addErrorMiddleware(false, true, true);
 
 // Add JSON body parser for POST requests
 $app->add(new \Point\Middleware\JsonBodyParserMiddleware());
