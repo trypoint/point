@@ -51,8 +51,9 @@ final class MethodOverrideMiddleware implements MiddlewareInterface
                 }
             }
 
-            if ($request->getBody()->eof()) {
-                $request->getBody()->rewind();
+            $stream = $request->getBody();
+            if ($stream->isSeekable() && $stream->eof()) {
+                $stream->rewind();
             }
         }
 

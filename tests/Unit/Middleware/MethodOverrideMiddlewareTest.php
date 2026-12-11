@@ -15,6 +15,7 @@ use Point\Factory\AppFactory;
 use Point\Middleware\MethodOverrideMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
@@ -61,6 +62,23 @@ final class MethodOverrideMiddlewareTest extends TestCase
 
         $response = $middleware->process($request, $handler);
         self::assertEquals('DELETE', $response->getHeaderLine('X-Method'));
+    }
+
+    public function testOverridesMethodAfterNonSeekableBodyHasBeenConsumed() : void
+    {
+        $stream = $this->createMock(StreamInterface::class);
+        $stream->method('eof')->willReturn(true);
+        $stream->method('isSeekable')->willReturn(false);
+        $stream->expects(self::never())->method('rewind');
+
+        $request = $this->createRequest('POST', '/', ['_method' => 'DELETE'])->withBody($stream);
+        $response = (new \Nyholm\Psr7\Factory\Psr17Factory())->createResponse();
+        $handler = $this->createMock(RequestHandlerInterface::class);
+        $handler->expects(self::once())->method('handle')->with(self::callback(
+            static fn(ServerRequestInterface $request) : bool => $request->getMethod() === 'DELETE',
+        ))->willReturn($response);
+
+        self::assertSame($response, (new MethodOverrideMiddleware())->process($request, $handler));
     }
 
     private function createRequest(string $method, string $uri, array $params = []) : ServerRequestInterface
