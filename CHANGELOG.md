@@ -9,13 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add an optional `maxBodyBytes` limit to the JSON and URL-encoded form parsers. Set it to `1_048_576` to enforce a 1 MiB limit. Oversized bodies return HTTP 413 through the error middleware.
+- Add an optional `maxBodyBytes` limit to the JSON, XML and URL-encoded form parsers. Set it to `1_048_576` to enforce a 1 MiB limit. Oversized bodies return HTTP 413 through the error middleware.
 
 ### Fixed
 
 - Normalize configured route base paths by removing trailing slashes.
 - Suppress response body emission when `Content-Length` explicitly specifies zero.
 - Return HTTP 400 for malformed percent escapes and URL-encoded form parsing warnings, including when PHP would otherwise truncate a form that exceeds `max_input_vars`.
+
+- Preserve method override for consumed non-seekable request streams.
+- Disable technical error details in HTTP responses from the Hello World and JSON API examples.
 
 ### Development
 
