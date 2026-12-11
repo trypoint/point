@@ -1,0 +1,9 @@
+# Confirmed findings
+
+| Severity / CWE | Location | Evidence, impact and confidence | Status and regression verification |
+| --- | --- | --- | --- |
+| Medium / CWE-400 | [XML request parser](../../Point/Middleware/XmlBodyParserMiddleware.php#L40) | The previous parser read the complete request stream before parsing. With XML parsing enabled, memory use depends on the body sizes admitted by the deployment. High confidence in the code path. Production impact was not measured. | Mitigated when the byte limit is configured. PR #18 reuses the bounded reader. The [XML limit test](../../tests/Unit/Middleware/XmlBodyParserSecurityTest.php#L80) verifies acceptance at the limit and HTTP 413 above it. Ingress limits remain a deployment responsibility. |
+| Low / CWE-703 | [Method override](../../Point/Middleware/MethodOverrideMiddleware.php#L54) | The old middleware attempted to rewind a consumed non-seekable request body. This could interrupt request processing with a provider that rejects rewinding. High confidence from the regression test. | Fixed in PR #18. The [method override test](../../tests/Unit/Middleware/MethodOverrideMiddlewareTest.php#L67) verifies that the request reaches the handler with the effective method. |
+| Low / CWE-209 | [Hello World](../../examples/01-hello-world/public/index.php#L24) and [JSON API](../../examples/02-json-api/public/index.php#L27) | The sample front controllers enabled technical details in HTTP error responses. Deployments using those settings could expose internal diagnostics. High confidence from the configuration and local response checks. | Fixed in PR #18. Both examples retained error logging and their local smoke checks returned HTTP 500 without the internal diagnostic. |
+
+All three changes were integrated in [PR #18](https://github.com/trypoint/point/pull/18).
