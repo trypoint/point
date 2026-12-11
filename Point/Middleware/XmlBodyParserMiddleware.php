@@ -20,7 +20,7 @@ final class XmlBodyParserMiddleware implements MiddlewareInterface
 {
     use BoundedBodyReaderTrait;
 
-    public function __construct(private readonly ?int $maxBodyBytes = null)
+    public function __construct(private readonly ?int $maxBodyBytes = 1_048_576)
     {
         if ($maxBodyBytes !== null) {
             $this->validateBodyLimit($maxBodyBytes);
