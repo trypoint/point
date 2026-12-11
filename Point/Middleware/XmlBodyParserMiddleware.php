@@ -18,6 +18,15 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 final class XmlBodyParserMiddleware implements MiddlewareInterface
 {
+    use BoundedBodyReaderTrait;
+
+    public function __construct(private readonly ?int $maxBodyBytes = null)
+    {
+        if ($maxBodyBytes !== null) {
+            $this->validateBodyLimit($maxBodyBytes);
+        }
+    }
+
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler) : ResponseInterface
     {
         $method = $request->getMethod();
@@ -28,7 +37,9 @@ final class XmlBodyParserMiddleware implements MiddlewareInterface
         }
 
         if ($this->isXmlMediaType($contentType)) {
-            $body = (string)$request->getBody();
+            $body = $this->maxBodyBytes === null
+                ? (string)$request->getBody()
+                : $this->readBoundedBody($request, $this->maxBodyBytes);
 
             $options = LIBXML_NONET;
 

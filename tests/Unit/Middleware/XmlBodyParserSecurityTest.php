@@ -8,6 +8,7 @@ use Closure;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use PHPUnit\Framework\TestCase;
 use Point\Exception\HttpBadRequestException;
+use Point\Exception\HttpException;
 use Point\Middleware\XmlBodyParserMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -76,7 +77,18 @@ final class XmlBodyParserSecurityTest extends TestCase
         self::assertLessThanOrEqual(self::PARSER_OUTPUT_LIMIT, strlen($parsedValue));
     }
 
-    private function parseXmlBody(string $xml) : ?string
+    public function testConfiguredBodyLimitIsEnforcedBeforeParsing() : void
+    {
+        $xml = '<root>ok</root>';
+        $limit = strlen($xml);
+        self::assertSame('ok', $this->parseXmlBody($xml, $limit));
+
+        $this->expectException(HttpException::class);
+        $this->expectExceptionCode(413);
+        $this->parseXmlBody($xml . ' ', $limit);
+    }
+
+    private function parseXmlBody(string $xml, ?int $maxBodyBytes = null) : ?string
     {
         $factory = new Psr17Factory();
         $parsedValue = null;
@@ -103,7 +115,7 @@ final class XmlBodyParserSecurityTest extends TestCase
             ->withBody($factory->createStream($xml));
 
         try {
-            (new XmlBodyParserMiddleware())->process($request, $handler);
+            (new XmlBodyParserMiddleware(maxBodyBytes: $maxBodyBytes))->process($request, $handler);
         } catch (HttpBadRequestException) {
             return null;
         }
