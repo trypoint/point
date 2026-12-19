@@ -5,11 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-19
 
 ### Security
 
-- Limit JSON, XML and URL-encoded request bodies to 1 MiB by default. Configure `maxBodyBytes` for applications that accept larger requests.
+- **Behavior change:** JSON, XML and URL-encoded form parsers now reject bodies larger than 1 MiB (1,048,576 bytes) by default. Point's error middleware returns HTTP 413. Set `maxBodyBytes` to a larger positive byte count if needed. Explicit limits are unchanged. Passing `null` disables the parser limit. See [PR #22](https://github.com/trypoint/point/pull/22).
+
+### Changed
+
+- Allow Guzzle PSR-7 3.x alongside 2.x for development. Refresh locked dependencies, including FastRoute 1.4.0, without changing runtime constraints.
+- Update GitHub Actions for checkout, Python setup and SARIF uploads. Include workflow files in Semgrep scans.
 
 ## [0.1.2] - 2026-12-11
 
