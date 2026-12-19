@@ -43,7 +43,7 @@
         "ext-xml": "*",
         "bnf/phpstan-psr-container": "^1.1",
         "friendsofphp/php-cs-fixer": "^3.95",
-        "guzzlehttp/psr7": "^2.6",
+        "guzzlehttp/psr7": "^2.6 || ^3.0",
         "laminas/laminas-diactoros": "^3.0",
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.1",
