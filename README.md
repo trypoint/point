@@ -2,7 +2,7 @@
 
 **Point is a lightweight, modular PHP microframework built for flexibility and extensibility.**
 
-Point Framework v0.1.0 Stable is published. See the [changelog](CHANGELOG.md) and [GitHub Release](https://github.com/trypoint/point/releases/tag/v0.1.0) for release details.
+See the [changelog](CHANGELOG.md) for changes in v0.2.0 and [GitHub Releases](https://github.com/trypoint/point/releases) for published versions.
 
 [![PHP Version](https://img.shields.io/badge/PHP-8.4%20%7C%208.5-8892BF?logo=php&logoColor=white)](https://php.net/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -30,7 +30,7 @@ Point Framework v0.1.0 Stable is published. See the [changelog](CHANGELOG.md) an
 - **Composer** 2.x
 - **Optional XML middleware** requires SimpleXML for request parsing or DOM for error rendering.
 
-The release CI matrix covers PHP 8.4.27, PHP 8.4, and PHP 8.5 on Ubuntu and Windows. The Ubuntu Nginx/PHP-FPM job validates a CI fixture; it does not certify a production host or deployment topology.
+CI tests PHP 8.4.27 and PHP 8.5 on Linux. It also checks installation without development dependencies on PHP 8.4.27.
 
 ---
 
@@ -41,6 +41,18 @@ composer require trypoint/point
 ```
 
 Point includes **httpsoft/http-message** and **httpsoft/http-server-request** as the bundled PSR-7/PSR-17 fallback. Automatic discovery can select a complete installed alternative first.
+
+### Upgrading from 0.1.x to 0.2.0
+
+The JSON, XML and URL-encoded form middleware now limit each request body to **1 MiB (1,048,576 bytes)** by default. Larger bodies produce HTTP 413 when the parser runs inside the error middleware. Check your largest valid requests before upgrading.
+
+For example, to accept up to 5 MiB of JSON, configure your existing parser:
+
+```php
+$parser = new \Point\Middleware\JsonBodyParserMiddleware(maxBodyBytes: 5_242_880);
+```
+
+The same option applies to `XmlBodyParserMiddleware` and `FormBodyParserMiddleware`. Existing explicit limits still apply. Use `maxBodyBytes: null` to restore the previous unlimited parser behavior only if your server or proxy enforces an appropriate limit.
 
 Optional: replace with an alternative PSR-7 implementation:
 ```bash
