@@ -25,6 +25,14 @@ use RuntimeException;
  */
 final class ApplicationTest extends TestCase
 {
+    public function testVersionMatchesLatestChangelogRelease() : void
+    {
+        $changelog = file_get_contents(__DIR__ . '/../../CHANGELOG.md');
+        self::assertIsString($changelog);
+        self::assertSame(1, preg_match('/^## \[(\d+\.\d+\.\d+)\] - /m', $changelog, $matches));
+        self::assertSame($matches[1], App::VERSION);
+    }
+
     public function testApplicationHasContainer() : void
     {
         $app = $this->createApp();
