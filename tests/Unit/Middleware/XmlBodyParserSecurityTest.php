@@ -88,6 +88,15 @@ final class XmlBodyParserSecurityTest extends TestCase
         $this->parseXmlBody($xml . ' ', $limit);
     }
 
+    public function testDefaultBodyLimitIsEnforcedBeforeParsing() : void
+    {
+        $xml = '<root>' . str_repeat(' ', 1_048_563) . '</root>';
+        self::assertNotNull($this->parseXmlBody($xml));
+        $this->expectException(HttpException::class);
+        $this->expectExceptionCode(413);
+        $this->parseXmlBody($xml . ' ');
+    }
+
     private function parseXmlBody(string $xml, ?int $maxBodyBytes = null) : ?string
     {
         $factory = new Psr17Factory();
@@ -115,7 +124,10 @@ final class XmlBodyParserSecurityTest extends TestCase
             ->withBody($factory->createStream($xml));
 
         try {
-            (new XmlBodyParserMiddleware(maxBodyBytes: $maxBodyBytes))->process($request, $handler);
+            $parser = $maxBodyBytes === null
+                ? new XmlBodyParserMiddleware()
+                : new XmlBodyParserMiddleware(maxBodyBytes: $maxBodyBytes);
+            $parser->process($request, $handler);
         } catch (HttpBadRequestException) {
             return null;
         }

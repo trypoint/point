@@ -43,7 +43,7 @@ final class BodyParserLimitsTest extends TestCase
         self::assertSame(400, $this->handle($type, (new StreamFactory())->createStream($malformed), $limit)->getStatusCode());
     }
 
-    public function testDefaultParsersAcceptBodiesLargerThanOneMiB() : void
+    public function testDefaultParsersRejectBodiesLargerThanOneMiB() : void
     {
         $value = str_repeat('x', 1_048_577);
         $streams = new StreamFactory();
@@ -51,9 +51,9 @@ final class BodyParserLimitsTest extends TestCase
             'application/json' => '{"value":"' . $value . '"}',
             'application/x-www-form-urlencoded' => 'value=' . $value,
         ] as $type => $body) {
-            $response = $this->handle($type, $streams->createStream($body), null);
-            self::assertSame(200, $response->getStatusCode());
-            self::assertSame($value, (string)$response->getBody());
+            $response = $this->handle($type, $streams->createStream($body));
+            self::assertSame(413, $response->getStatusCode());
+            self::assertSame(200, $this->handle($type, $streams->createStream($body), strlen($body))->getStatusCode());
         }
     }
 
@@ -85,7 +85,7 @@ final class BodyParserLimitsTest extends TestCase
         self::assertSame(413, $this->handle('application/x-www-form-urlencoded', $stream, 8)->getStatusCode());
     }
 
-    private function handle(string $type, StreamInterface $stream, ?int $limit) : ResponseInterface
+    private function handle(string $type, StreamInterface $stream, ?int $limit = null) : ResponseInterface
     {
         $app = AppFactory::create();
         $app->add($this->parser($type, $limit));
@@ -104,6 +104,10 @@ final class BodyParserLimitsTest extends TestCase
 
     private function parser(string $type, ?int $limit) : MiddlewareInterface
     {
+        if ($limit === null) {
+            return $type === 'application/json' ? new JsonBodyParserMiddleware() : new FormBodyParserMiddleware();
+        }
+
         return $type === 'application/json'
             ? new JsonBodyParserMiddleware(maxBodyBytes: $limit)
             : new FormBodyParserMiddleware(maxBodyBytes: $limit);

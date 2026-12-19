@@ -28,7 +28,7 @@ final class JsonBodyParserMiddleware implements MiddlewareInterface
 
     public function __construct(
         private readonly int $jsonFlags = 0,
-        private readonly ?int $maxBodyBytes = null,
+        private readonly ?int $maxBodyBytes = 1_048_576,
     ) {
         if ($maxBodyBytes !== null) {
             $this->validateBodyLimit($maxBodyBytes);
