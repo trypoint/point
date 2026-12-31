@@ -282,6 +282,25 @@ final class Psr7ImplementationIntegrationTest extends TestCase
         self::assertEquals('User: 123', (string)$response->getBody());
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('psr7Implementations')]
+    public function testRootRouteAcceptsEmptyUriPath(
+        string $name,
+        ResponseFactoryInterface $responseFactory,
+        ServerRequestFactoryInterface $requestFactory
+    ) : void {
+        $app = $this->createApp($responseFactory);
+        $app->get('/', static fn($request, $response) => $response->withStatus(201));
+
+        foreach (['https://example.org', 'https://example.org/', 'https://example.org?q=1'] as $uri) {
+            $request = $requestFactory->createServerRequest('GET', $uri);
+            self::assertSame(201, $app->handle($request)->getStatusCode(), $name . ' ' . $uri);
+        }
+
+        $app->setBasePath('/api');
+        $request = $requestFactory->createServerRequest('GET', 'https://example.org');
+        self::assertSame(404, $app->handle($request)->getStatusCode());
+    }
+
     private function createApp(ResponseFactoryInterface $responseFactory) : App
     {
         $app = AppFactory::create();

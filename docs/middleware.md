@@ -122,12 +122,18 @@ $app->addRoutingMiddleware();
 |------------|---------|
 | `HeadMethodMiddleware` | Removes body for HEAD requests |
 | `MethodOverrideMiddleware` | Allows `_method` / `X-Http-Method-Override` |
-| `ContentLengthMiddleware` | Adds Content-Length for known body sizes, except on HTTP 204 |
+| `ContentLengthMiddleware` | Sets Content-Length when the representation size is known and the response permits it |
 | `OutputBufferingMiddleware` | Captures PHP output and can append it to the response body |
-
-In `APPEND` mode, captured output is written at the end of a writable, seekable body. Writable, non-seekable bodies receive output at their current position. If the response sets `Content-Length`, calculate it after buffering has updated the body.
 | `ResponseFactoryMiddleware` | Short-circuits the pipeline with an empty response |
 | `BasePathMiddleware` | Detects the front controller directory when no base path is configured |
+
+Both `ContentLengthMiddleware` and the default response emitter remove `Content-Length` and `Transfer-Encoding` from informational (1xx) and 204 responses. For other responses, `Transfer-Encoding` takes precedence over `Content-Length`.
+
+For successful CONNECT requests (2xx), `App::handle()` and `ContentLengthMiddleware` remove both headers. This also applies when using `App::run()` without the middleware. A standalone emitter receives only the response, so callers using it directly must enforce the CONNECT rule before emission. Failed CONNECT requests follow the usual response framing rules.
+
+For HEAD, the middleware can use the size of a non-empty GET body before Point removes it. If the handler skips rendering, set the length explicitly only when the corresponding GET size is known. For HTTP 304, Point preserves an explicit length but never infers it from the response body. It must match the size of the corresponding HTTP 200 response.
+
+In `APPEND` mode, captured output is written at the end of a writable, seekable body. Writable, non-seekable bodies receive output at their current position. If the response sets `Content-Length`, calculate it after buffering has updated the body.
 
 ```php
 // Optional global middleware. HEAD suppression is already built into App.

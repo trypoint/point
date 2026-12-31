@@ -98,13 +98,14 @@ final class ResponseEmitterTest extends TestCase
     }
 
     #[DataProvider('statusesWithoutContentLength')]
-    public function testResponseDropsForbiddenLengthBeforeEmission(int $status): void
+    public function testResponseDropsForbiddenFramingHeadersBeforeEmission(int $status): void
     {
         $response = $this->createMock(ResponseInterface::class);
+        $withoutLength = $this->createMock(ResponseInterface::class);
         $response->method('getStatusCode')->willReturn($status);
-        $response->method('getBody')->willReturn($this->factory->createStream(''));
-        $response->method('hasHeader')->willReturnCallback(static fn(string $name) => $name === 'Content-Length');
         $response->expects(self::once())->method('withoutHeader')->with('Content-Length')
+            ->willReturn($withoutLength);
+        $withoutLength->expects(self::once())->method('withoutHeader')->with('Transfer-Encoding')
             ->willReturn($this->factory->createResponse($status));
         $this->expectOutputString('');
 
@@ -120,6 +121,17 @@ final class ResponseEmitterTest extends TestCase
             ->willReturn($this->factory->createResponse(205)->withBody($this->factory->createStream('hello')));
 
         $this->expectOutputString('');
+        (new ResponseEmitter())->emit($response);
+    }
+
+    public function testTransferEncodingOverridesConflictingLengthDuringEmission(): void
+    {
+        $response = $this->factory->createResponse()
+            ->withHeader('Transfer-Encoding', 'chunked')
+            ->withHeader('Content-Length', '1')
+            ->withBody($this->factory->createStream('hello'));
+        $this->expectOutputString('hello');
+
         (new ResponseEmitter())->emit($response);
     }
 

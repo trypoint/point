@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - Unreleased
+
+### Fixed
+
+- Route HTTP requests with an empty URI path to `/` while preserving special handling for OPTIONS and CONNECT.
+- Keep the original controller instance for first-class method callables and `Closure::fromCallable()`.
+- Remove conflicting `Content-Length` headers when `Transfer-Encoding` is present, both in middleware and at emission.
+- Preserve explicit representation lengths and avoid guessing a length for 304 responses or empty HEAD responses.
+- Strip both `Content-Length` and `Transfer-Encoding` from 1xx, 204 and successful CONNECT responses.
+
 ## [0.2.1] - 2026-12-19
 
 ### Security

@@ -44,8 +44,10 @@ final class ResponseEmitter implements EmitterInterface
     public function emit(ResponseInterface $response) : void
     {
         $status = $response->getStatusCode();
-        if ($response->hasHeader('Content-Length')) {
-            if ($status < 200 || $status === 204) {
+        if ($status < 200 || $status === 204) {
+            $response = $response->withoutHeader('Content-Length')->withoutHeader('Transfer-Encoding');
+        } elseif ($response->hasHeader('Content-Length')) {
+            if ($response->hasHeader('Transfer-Encoding')) {
                 $response = $response->withoutHeader('Content-Length');
             } elseif ($status === 205) {
                 $response = $response->withHeader('Content-Length', '0');
