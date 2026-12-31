@@ -1,0 +1,80 @@
+name: Fuzz Testing
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 2'
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [quick, extended]
+        default: quick
+      seed:
+        description: Decimal seed (0 to 2147483647)
+        type: string
+        default: '422'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    timeout-minutes: 15
+    name: Fuzz PHP ${{ matrix.php-version == '8.4.27' && '8.4' || matrix.php-version }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.php-version == '8.4.27' && 'php:8.4.27-cli-bookworm@sha256:b3e907a1108629c562c4bb313ce3449e34d49991f6bb2487913f6146f47200fe' || '' }}
+    strategy:
+      matrix:
+        php-version: ['8.4.27', '8.5']
+      fail-fast: false
+    steps:
+      - name: Install tools for pinned PHP
+        if: matrix.php-version == '8.4.27'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git unzip curl ca-certificates
+          curl -fsSLo /tmp/composer-setup.php https://getcomposer.org/installer
+          checksum="$(curl -fsSL https://composer.github.io/installer.sig)"
+          echo "$checksum  /tmp/composer-setup.php" | sha384sum -c
+          php /tmp/composer-setup.php --2 --install-dir=/usr/local/bin --filename=composer
+          echo 'COMPOSER_ALLOW_SUPERUSER=1' >> "$GITHUB_ENV"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        if: matrix.php-version != '8.4.27'
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: mbstring, json, xml, simplexml, dom, ctype, iconv
+          coverage: none
+          tools: composer:v2
+
+      - name: Verify minimum PHP runtime
+        if: matrix.php-version == '8.4.27'
+        run: php -r "if (PHP_VERSION !== '8.4.27') { fwrite(STDERR, 'Expected PHP 8.4.27, got ' . PHP_VERSION . PHP_EOL); exit(1); }"
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dependencies
+        run: composer install --no-progress --prefer-dist --no-interaction
+
+      - name: Run generated cases
+        env:
+          PROFILE: ${{ github.event_name == 'schedule' && 'extended' || inputs.profile || 'quick' }}
+          POINT_FUZZ_SEED: ${{ inputs.seed || github.run_number }}
+        run: |
+          echo "Profile=$PROFILE"
+          if [ "$PROFILE" = extended ]; then
+            composer fuzz:extended
+          else
+            composer fuzz
+          fi
