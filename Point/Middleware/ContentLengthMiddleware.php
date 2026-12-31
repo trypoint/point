@@ -22,13 +22,21 @@ final class ContentLengthMiddleware implements MiddlewareInterface
         $response = $handler->handle($request);
 
         $status = $response->getStatusCode();
-        if ($status < 200 || $status === 204) {
+        if ($status < 200 || $status === 204 || ($request->getMethod() === 'CONNECT' && $status < 300)) {
+            return $response->withoutHeader('Content-Length')->withoutHeader('Transfer-Encoding');
+        }
+
+        if ($response->hasHeader('Transfer-Encoding')) {
             return $response->withoutHeader('Content-Length');
         }
 
-        // Add Content-Length header if not already added
+        if ($status === 304 || $response->hasHeader('Content-Length')) {
+            return $response;
+        }
+
+        // An empty HEAD body does not establish the length of the GET representation.
         $size = $response->getBody()->getSize();
-        if ($size !== null && ! $response->hasHeader('Content-Length')) {
+        if ($size !== null && ($size > 0 || $request->getMethod() !== 'HEAD')) {
             $response = $response->withHeader('Content-Length', (string)$size);
         }
 

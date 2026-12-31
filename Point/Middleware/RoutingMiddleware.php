@@ -40,6 +40,10 @@ final class RoutingMiddleware implements MiddlewareInterface
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler) : ResponseInterface
     {
         $requestPath = $request->getUri()->getPath();
+        $method = $request->getMethod();
+        if ($requestPath === '' && $method !== 'OPTIONS' && $method !== 'CONNECT') {
+            $requestPath = '/';
+        }
         $basePath = $this->router->getBasePath() ?? '';
 
         if ($this->isOutsideBasePath($requestPath, $basePath)) {
@@ -49,7 +53,7 @@ final class RoutingMiddleware implements MiddlewareInterface
         $dispatchPath = $this->stripBasePath($requestPath, $basePath);
 
         $routingResult = $this->dispatcher->dispatch(
-            $request->getMethod(),
+            $method,
             $dispatchPath
         );
 

@@ -59,7 +59,7 @@ class App implements RequestHandlerInterface
      *
      * @var string
      */
-    public const VERSION = '0.2.1';
+    public const VERSION = '0.2.2';
 
     /**
      * The dependency injection container instance.
@@ -247,6 +247,16 @@ class App implements RequestHandlerInterface
      * returning the resulting HTTP response.
      */
     public function handle(ServerRequestInterface $request) : ResponseInterface
+    {
+        $response = $this->handleRequest($request);
+        if ($request->getMethod() === 'CONNECT' && $response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+            return $response->withoutHeader('Content-Length')->withoutHeader('Transfer-Encoding');
+        }
+
+        return $response;
+    }
+
+    private function handleRequest(ServerRequestInterface $request) : ResponseInterface
     {
         if ($this->defaultsEnabled) {
             $pipeline = $this->buildEffectiveMiddleware();

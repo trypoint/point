@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace Point\Tests\Integration;
 
+use Closure;
 use PHPUnit\Framework\TestCase;
 use Point\App;
 use Point\Factory\AppFactory;
@@ -38,6 +39,35 @@ final class ApplicationTest extends TestCase
         $app = $this->createApp();
         $container = $app->getContainer();
         self::assertInstanceOf(ContainerInterface::class, $container);
+    }
+
+    public function testControllerCallablesKeepTheirInstanceAndAnonymousClosuresUseTheContainer() : void
+    {
+        $app = AppFactory::create();
+        $controller = new class {
+            private string $message = 'controller';
+
+            public function show($request, ResponseInterface $response) : ResponseInterface
+            {
+                $response->getBody()->write($this->message);
+
+                return $response;
+            }
+        };
+        $app->get('/method', $controller->show(...));
+        $app->get('/closure', Closure::fromCallable([$controller, 'show']));
+        $app->get('/array', [$controller, 'show']);
+        $container = $app->getContainer();
+        $app->get('/anonymous', function ($request, $response) use ($container) {
+            return $response->withStatus($this === $container ? 202 : 500);
+        });
+
+        foreach (['/method', '/closure', '/array'] as $path) {
+            $response = $app->handle(createServerRequest('GET', $path));
+            self::assertSame(200, $response->getStatusCode(), $path);
+            self::assertSame('controller', (string)$response->getBody());
+        }
+        self::assertSame(202, $app->handle(createServerRequest('GET', '/anonymous'))->getStatusCode());
     }
 
     public function testCreateApplication() : void

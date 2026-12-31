@@ -137,7 +137,7 @@ final class ContainerResolver implements ContainerResolverInterface
 
         if ($callable instanceof Closure) {
             $reflection = new ReflectionFunction($callable);
-            if (! $reflection->isStatic()) {
+            if ($reflection->isAnonymous() && ! $reflection->isStatic()) {
                 $callable = $callable->bindTo($this->container) ?? throw new RuntimeException(
                     'Unable to bind callable to DI container.',
                 );

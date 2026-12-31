@@ -211,6 +211,104 @@ final class HttpCorrectnessTest extends TestCase
         self::assertStringContainsString('Tom &amp; Jerry &lt;friends&gt; &amp; family', (string)$response->getBody());
     }
 
+    public function testMiddlewareDropsForbiddenFramingHeaders() : void
+    {
+        $factory = new Psr17Factory();
+        $middleware = new ContentLengthMiddleware();
+        foreach ([['GET', 103], ['GET', 204], ['CONNECT', 200], ['CONNECT', 299]] as [$method, $status]) {
+            $request = $factory->createServerRequest($method, 'https://example.org/');
+            $original = $factory->createResponse($status);
+            foreach ([$original, $original->withHeader('Content-Length', '0')->withHeader('transfer-encoding', 'chunked')] as $response) {
+                $handler = $this->createStub(RequestHandlerInterface::class);
+                $handler->method('handle')->willReturn($response);
+                $result = $middleware->process($request, $handler);
+                self::assertFalse($result->hasHeader('Content-Length'));
+                self::assertFalse($result->hasHeader('Transfer-Encoding'));
+            }
+        }
+    }
+
+    #[DataProvider('middlewareStacks')]
+    public function testConnectOnlyDropsFramingHeadersOnSuccess(bool $defaults) : void
+    {
+        $factory = new Psr17Factory();
+        $app = AppFactory::create()->withDefaults($defaults);
+        $app->add(static function ($request, $handler) use ($factory) {
+            $response = $factory->createResponse($request->getAttribute('status'));
+
+            return $response->withHeader('X-Test', 'kept')->withHeader(...$request->getAttribute('framing'));
+        });
+        $request = $factory->createServerRequest('CONNECT', 'https://example.org:443')->withRequestTarget('example.org:443');
+        foreach ([200, 299, 300, 407] as $status) {
+            foreach (['Content-Length' => '0', 'Transfer-Encoding' => 'chunked'] as $name => $value) {
+                $response = $app->handle($request->withAttribute('status', $status)->withAttribute('framing', [$name, $value]));
+                self::assertSame($status, $response->getStatusCode());
+                self::assertSame('kept', $response->getHeaderLine('X-Test'));
+                self::assertSame($status >= 300 ? $value : '', $response->getHeaderLine($name));
+            }
+        }
+    }
+
+    public function testTransferEncodingPrecludesAutomaticAndExplicitLength() : void
+    {
+        $app = AppFactory::create();
+        $app->add(new ContentLengthMiddleware());
+        $app->get('/stream', static function ($request, $response) {
+            $response->getBody()->write('abc');
+            $response = $response->withHeader('transfer-encoding', 'chunked');
+
+            return $request->getAttribute('explicit') ? $response->withHeader('Content-Length', '3') : $response;
+        });
+
+        $request = (new Psr17Factory())->createServerRequest('GET', '/stream');
+        foreach ([false, true] as $explicit) {
+            $response = $app->handle($request->withAttribute('explicit', $explicit));
+            self::assertFalse($response->hasHeader('Content-Length'));
+            self::assertSame('chunked', $response->getHeaderLine('Transfer-Encoding'));
+            self::assertSame('abc', (string)$response->getBody());
+        }
+    }
+
+    public function testHeadOnlyInfersLengthFromANonEmptyRepresentation() : void
+    {
+        $app = AppFactory::create();
+        $app->add(new ContentLengthMiddleware());
+        $app->get('/doc', static function ($request, $response) {
+            if ($request->getMethod() === 'GET' || $request->getAttribute('render')) {
+                $response->getBody()->write('abc');
+            }
+
+            return $request->getAttribute('explicit') ? $response->withHeader('Content-Length', '3') : $response;
+        });
+
+        $factory = new Psr17Factory();
+        $get = $factory->createServerRequest('GET', '/doc');
+        self::assertSame('3', $app->handle($get)->getHeaderLine('Content-Length'));
+        $head = $get->withMethod('HEAD');
+        self::assertFalse($app->handle($head)->hasHeader('Content-Length'));
+        foreach (['render', 'explicit'] as $attribute) {
+            $response = $app->handle($head->withAttribute($attribute, true));
+            self::assertSame('3', $response->getHeaderLine('Content-Length'));
+            self::assertSame('', (string)$response->getBody());
+        }
+    }
+
+    public function testNotModifiedOnlyPreservesExplicitLength() : void
+    {
+        $app = AppFactory::create();
+        $app->add(new ContentLengthMiddleware());
+        $app->get('/doc', static function ($request, $response) {
+            $response = $response->withStatus(304);
+
+            return $request->getAttribute('explicit') ? $response->withHeader('Content-Length', '3') : $response;
+        });
+
+        $request = (new Psr17Factory())->createServerRequest('GET', '/doc')->withHeader('If-None-Match', '"v1"');
+        self::assertFalse($app->handle($request)->hasHeader('Content-Length'));
+        $response = $app->handle($request->withAttribute('explicit', true));
+        self::assertSame('3', $response->getHeaderLine('Content-Length'));
+    }
+
     public function testContentLengthOmits204AndPreservesOtherResponses() : void
     {
         $app = AppFactory::create();

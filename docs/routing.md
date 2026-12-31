@@ -21,6 +21,10 @@ $app->options('/users', $handler);
 $app->any('/users', $handler); // Matches all HTTP methods
 ```
 
+For a GET request, `https://example.org` and `https://example.org/` both match the root route `/`. Point normalizes an empty URI path for routing without rewriting the PSR-7 request. OPTIONS and CONNECT retain their original paths.
+
+Controller methods keep their original instance when passed as `[$controller, 'show']`, `$controller->show(...)` or `Closure::fromCallable([$controller, 'show'])`. Point still binds non-static anonymous route closures to the container so they can access services through `$this`.
+
 ## Dynamic Parameters
 
 ```php
