@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.1] - 2026-12-19
 
+### Security
+
+- XML body parsing now rejects unsafe DTD declarations and unsupported encodings with HTTP 400 before SimpleXML runs. This addresses the default attribute expansion risk described in [GHSA-h797-3cr3-pc3x](https://github.com/slimphp/Slim/security/advisories/GHSA-h797-3cr3-pc3x), following [Slim PR #3505](https://github.com/slimphp/Slim/pull/3505). The default 1 MiB limit is unchanged.
+- Benign DTDs remain supported, including documents with literal declaration markers in comments, processing instructions or CDATA.
+- UTF-32 request bodies now consistently return HTTP 400, including documents without an encoding declaration or byte order mark.
+
 ### Fixed
 
 - Correct `Point\App::VERSION` to report `0.2.1`. The v0.2.0 package incorrectly reported `0.1.2`.
