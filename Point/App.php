@@ -59,7 +59,7 @@ class App implements RequestHandlerInterface
      *
      * @var string
      */
-    public const VERSION = '0.1.2';
+    public const VERSION = '0.2.1';
 
     /**
      * The dependency injection container instance.

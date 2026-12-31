@@ -6,6 +6,16 @@ Middleware in Point follows **PSR-15** (`MiddlewareInterface`) and executes in *
 
 JSON, XML and URL-encoded form parsers limit request bodies to 1 MiB by default. Pass a positive byte limit as `maxBodyBytes` to override the default. Passing `maxBodyBytes: null` delegates the size limit entirely to the server or proxy. Oversized bodies produce HTTP 413. Invalid JSON, malformed percent escapes and form parsing warnings produce HTTP 400 when the parsers run inside the error middleware. Configure a corresponding request-body limit at the server or proxy to reject oversized bodies before PHP receives them.
 
+### XML request bodies
+
+`XmlBodyParserMiddleware` checks the byte limit first. DTD declarations of entities (`<!ENTITY`) or attribute lists (`<!ATTLIST`) raise `HttpBadRequestException` (HTTP 400) before SimpleXML runs. An element-only DTD such as `<!DOCTYPE r [<!ELEMENT r EMPTY>]><r/>` remains valid.
+
+The guard skips comments, processing instructions and quoted identifiers before the root element. Literal declaration markers in CDATA remain ordinary text. For example, `<!DOCTYPE r [<!ELEMENT r (#PCDATA)>]><r><![CDATA[<!ENTITY]]></r>` yields a `SimpleXMLElement` whose text is `<!ENTITY`. SimpleXML receives the original bytes and validates the XML syntax.
+
+Use UTF-8 by default. The XML declaration may specify UTF-8, UTF-16 (including LE and BE), US-ASCII, ISO-8859 variants, Windows-1250 through 1258, Windows-874/932/936/949/950, KOI8-R/U, Shift_JIS, EUC-JP/KR, GB2312, GBK, GB18030 or Big5. If the installed libxml cannot decode an allowed encoding, the request returns HTTP 400.
+
+Point rejects UTF-32LE and UTF-32BE before parsing, with or without a byte order mark, XML declaration or DTD. Unsupported declarations such as UTF-7 and unrecognizable markup such as EBCDIC also produce HTTP 400.
+
 ## Creating Middleware
 
 ```php
